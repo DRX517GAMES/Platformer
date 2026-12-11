@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON MAKER 2D — Platformówka z Edytorem i Triggerami</title>
+  <style>
+    /* Reset i pełna blokada niechcianych gestów przeglądarki na iOS Safari */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* GÓRNY PASEK NAWIGACJI */
+    header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
+      padding: max(8px, env(safe-area-inset-top)) 10px 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: linear-gradient(180deg, rgba(9, 13, 22, 0.95) 0%, rgba(9, 13, 22, 0.72) 85%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .top-cluster {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+    }
+
+    .nav-group {
+      display: flex;
+      background: rgba(15, 23, 42, 0.95);
+      padding: 3px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .nav-btn.active {
+      background: #06b6d4;
+      color: #041019;
+      box-shadow: 0 2px 10px rgba(6, 182, 212, 0.5);
+    }
+
+    .nav-btn.editor-active {
+      background: #f59e0b;
+      color: #160c02;
+      box-shadow: 0 2px 10px rgba(245, 158, 11, 0.5);
+    }
+
+    .pill-btn, .level-select {
+      border: 1px solid #334155;
+      background: rgba(30, 41, 59, 0.95);
+      color: #f8fafc;
+      padding: 7px 10px;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .level-select {
+      max-width: 145px;
+      outline: none;
+    }
+
+    .nav-btn:active, .pill-btn:active, .tool-item:active, .touch-btn:active, .insp-btn:active {
+      transform: scale(0.93);
+    }
+
+    .hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    /* PANEL DOTYKOWY DO GRY (MOBILE) */
+    #playControls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding: 10px 14px max(16px, env(safe-area-inset-bottom)) 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .dpad-left {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .dpad-right {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-size: 26px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      touch-action: none;
+    }
+
+    .touch-btn.pressed {
+      background: rgba(6, 182, 212, 0.55);
+      border-color: #67e8f9;
+      transform: scale(0.94);
+    }
+
+    .touch-jump {
+      width: 82px;
+      height: 82px;
+      border-radius: 24px;
+      border-color: rgba(244, 114, 182, 0.65);
+      color: #fce7f3;
+      font-size: 28px;
+    }
+
+    .touch-jump.pressed {
+      background: rgba(236, 72, 153, 0.6);
+      border-color: #f9a8d4;
+    }
+
+    /* DOLNY PANEL EDYTORA + INSPEKTOR TRIGGERÓW */
+    #editorPanel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
+      padding: 6px 8px max(10px, env(safe-area-inset-bottom)) 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: linear-gradient(0deg, rgba(9, 13, 22, 0.97) 0%, rgba(9, 13, 22, 0.88) 90%, transparent 100%);
+      pointer-events: none;
+    }
+
+    /* Inspektor parametrów obiektu / triggera */
+    #inspectorBar {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(30, 41, 59, 0.96);
+      border: 1px solid #f59e0b;
+      border-radius: 13px;
+      padding: 7px 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+      font-size: 12px;
+    }
+
+    .insp-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .insp-label {
+      color: #fde68a;
+      font-weight: 800;
+      font-size: 11px;
+    }
+
+    .insp-val {
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: #ffffff;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 7px;
+      min-width: 34px;
+      text-align: center;
+    }
+
+    .insp-btn {
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    /* Pasek narzędzi edytora */
+    .editor-tools-row {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .editor-tools-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tool-item {
+      flex: 0 0 auto;
+      min-width: 58px;
+      padding: 6px 6px;
+      border-radius: 11px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1.5px solid #334155;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+
+    .tool-item.active {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #fbbf24;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+    }
+
+    .tool-item.erase-active {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #f87171;
+      color: #ffffff;
+    }
+
+    .tool-item.pan-active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .t-ico {
+      font-size: 17px;
+      line-height: 1.1;
+    }
+
+    .t-lbl {
+      font-size: 9.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* MODAL EKSPORTU / IMPORTU MIĘDZY URZĄDZENIAMI */
+    #shareModal {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: #0f172a;
+      border: 1.5px solid #334155;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: #38bdf8;
+      margin: 0;
+    }
+
+    .close-btn {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .section-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+
+    .code-area {
+      width: 100%;
+      height: 76px;
+      background: #090d16;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      color: #38bdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      padding: 8px;
+      resize: none;
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: auto;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .action-btn {
+      border: none;
+      border-radius: 11px;
+      padding: 11px 10px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .btn-cyan {
+      background: #06b6d4;
+      color: #041019;
+    }
+
+    .btn-amber {
+      background: #f59e0b;
+      color: #160c02;
+    }
+
+    .btn-emerald {
+      background: #10b981;
+      color: #03150e;
+    }
+
+    .btn-slate {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .status-msg {
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      min-height: 18px;
+      color: #34d399;
+    }
+
+    /* BANER ZWYCIĘSTWA / HUD POSTĘPU */
+    #progressPill {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 99px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #e0f2fe;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    #winBanner {
+      position: absolute;
+      inset: 0;
+      z-index: 35;
+      background: rgba(2, 6, 23, 0.76);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: auto;
+    }
+
+    .win-card {
+      background: #0f172a;
+      border: 2px solid #10b981;
+      border-radius: 22px;
+      padding: 24px 20px;
+      max-width: 330px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(16, 185, 129, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- GÓRNY PASEK STEROWANIA -->
+  <header>
+    <div class="top-cluster">
+      <div class="nav-group">
+        <button id="btnModePlay" class="nav-btn active" type="button">▶ GRAJ</button>
+        <button id="btnModeEdit" class="nav-btn" type="button">🛠️ EDYTOR</button>
+      </div>
+
+      <select id="levelSelect" class="level-select" title="Wybierz poziom">
+        <option value="0">1. Neonowy Start</option>
+        <option value="1">2. Pułapki &amp; Triggery</option>
+        <option value="2">3. Grawitacja 2.2</option>
+        <option value="custom">★ Mój Poziom</option>
+      </select>
+    </div>
+
+    <div class="top-cluster">
+      <button id="btnShare" class="pill-btn" type="button">📦 EKSPORT / IMPORT</button>
+      <button id="btnRestart" class="pill-btn" type="button" title="Restart">🔄</button>
+      <button id="btnSound" class="pill-btn" type="button" title="Dźwięk">🔊</button>
+    </div>
+  </header>
+
+  <div id="progressPill">Postęp: 0% • Próba #1</div>
+
+  <!-- GŁÓWNE PŁÓTNO GRY / EDYTORA -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- STEROWANIE DOTYKOWE W TRYBIE GRY -->
+  <div id="playControls">
+    <div class="dpad-left">
+      <button id="touchLeft" class="touch-btn" type="button">◄</button>
+      <button id="touchRight" class="touch-btn" type="button">►</button>
+    </div>
+    <div class="dpad-right">
+      <button id="touchJump" class="touch-btn touch-jump" type="button">▲</button>
+    </div>
+  </div>
+
+  <!-- PANEL EDYTORA POZIOMÓW -->
+  <div id="editorPanel" class="hidden">
+    <!-- Inspektor aktywnego narzędzia lub zaznaczonego obiektu -->
+    <div id="inspectorBar">
+      <div class="insp-group">
+        <span id="inspTitle" class="insp-label">🧱 BLOK STAŁY</span>
+      </div>
+
+      <!-- Kontrolka Group ID (G1–G9) -->
+      <div id="ctrlGroup" class="insp-group hidden">
+        <span class="insp-label">Grupa:</span>
+        <button class="insp-btn" id="btnGroupMinus" type="button">−</button>
+        <span id="valGroup" class="insp-val">G1</span>
+        <button class="insp-btn" id="btnGroupPlus" type="button">+</button>
+      </div>
+
+      <!-- Kontrolka Ruchu X / Y dla Triggera Move -->
+      <div id="ctrlMove" class="insp-group hidden">
+        <span class="insp-label">X:</span>
+        <button class="insp-btn" id="btnDxMinus" type="button">−</button>
+        <span id="valDx" class="insp-val">0</span>
+        <button class="insp-btn" id="btnDxPlus" type="button">+</button>
+        <span class="insp-label">Y:</span>
+        <button class="insp-btn" id="btnDyMinus" type="button">−</button>
+        <span id="valDy" class="insp-val">-3</span>
+        <button class="insp-btn" id="btnDyPlus" type="button">+</button>
+      </div>
+
+      <!-- Kontrolka Rotacji dla Kolców / Padów -->
+      <div id="ctrlRot" class="insp-group hidden">
+        <span class="insp-label">Obrót:</span>
+        <button class="insp-btn" id="btnRotate" type="button">↻ 0°</button>
+      </div>
+
+      <!-- Kontrolka Prędkości dla Triggera Speed -->
+      <div id="ctrlSpeed" class="insp-group hidden">
+        <span class="insp-label">Tempo:</span>
+        <button class="insp-btn" id="btnSpeedCycle" type="button">1.35x Szybko</button>
+      </div>
+
+      <!-- Kontrolka Koloru dla Triggera BG -->
+      <div id="ctrlColor" class="insp-group hidden">
+        <span class="insp-label">Motyw:</span>
+        <button class="insp-btn" id="btnColorCycle" type="button">🟣 Neon Fiolet</button>
+      </div>
+
+      <div class="insp-group">
+        <button class="insp-btn" id="btnClearLevel" type="button" style="color:#fca5a5;">🗑️ Wyczyść</button>
+      </div>
+    </div>
+
+    <!-- Pasek kafelków i triggerów -->
+    <div class="editor-tools-row" id="paletteRow">
+      <button class="tool-item pan-active" data-tool="pan" type="button">
+        <span class="t-ico">✋</span>
+        <span class="t-lbl">Przesuń</span>
+      </button>
+      <button class="tool-item" data-tool="erase" type="button">
+        <span class="t-ico">🧹</span>
+        <span class="t-lbl">Gumka</span>
+      </button>
+      <button class="tool-item active" data-tool="block" type="button">
+        <span class="t-ico">🧱</span>
+        <span class="t-lbl">Blok</span>
+      </button>
+      <button class="tool-item" data-tool="spike" type="button">
+        <span class="t-ico">🔺</span>
+        <span class="t-lbl">Kolec</span>
+      </button>
+      <button class="tool-item" data-tool="pad" type="button">
+        <span class="t-ico">🟡</span>
+        <span class="t-lbl">Pad Skoku</span>
+      </button>
+      <button class="tool-item" data-tool="orb" type="button">
+        <span class="t-ico">🟣</span>
+        <span class="t-lbl">Orb Skoku</span>
+      </button>
+      <button class="tool-item" data-tool="mblock" type="button">
+        <span class="t-ico">🟦</span>
+        <span class="t-lbl">Blok G1-9</span>
+      </button>
+      <button class="tool-item" data-tool="trig_move" type="button">
+        <span class="t-ico">⚡</span>
+        <span class="t-lbl">Trig: Ruch</span>
+      </button>
+      <button class="tool-item" data-tool="trig_toggle" type="button">
+        <span class="t-ico">👁️</span>
+        <span class="t-lbl">Trig: Ukryj</span>
+      </button>
+      <button class="tool-item" data-tool="trig_grav" type="button">
+        <span class="t-ico">🙃</span>
+        <span class="t-lbl">Trig: Grawit.</span>
+      </button>
+      <button class="tool-item" data-tool="trig_speed" type="button">
+        <span class="t-ico">⏩</span>
+        <span class="t-lbl">Trig: Tempo</span>
+      </button>
+      <button class="tool-item" data-tool="trig_bg" type="button">
+        <span class="t-ico">🎨</span>
+        <span class="t-lbl">Trig: Kolor</span>
+      </button>
+      <button class="tool-item" data-tool="spawn" type="button">
+        <span class="t-ico">🚩</span>
+        <span class="t-lbl">Start</span>
+      </button>
+      <button class="tool-item" data-tool="goal" type="button">
+        <span class="t-ico">🚪</span>
+        <span class="t-lbl">Meta</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- OKNO EKSPORTU I IMPORTU MIĘDZY URZĄDZENIAMI -->
+  <div id="shareModal" class="hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">📦 Udostępnij / Wczytaj Poziom</h2>
+        <button id="btnCloseShare" class="close-btn" type="button">✕</button>
+      </div>
+
+      <!-- Eksport -->
+      <div class="section-box">
+        <div class="section-label">1. Eksportuj swój poziom na inne urządzenie:</div>
+        <textarea id="exportCodeBox" class="code-area" readonly placeholder="Kod poziomu..."></textarea>
+        <div class="btn-row">
+          <button id="btnCopyCode" class="action-btn btn-cyan" type="button">📋 Kopiuj kod</button>
+          <button id="btnDownloadJson" class="action-btn btn-amber" type="button">💾 Pobierz .json</button>
+        </div>
+      </div>
+
+      <!-- Import -->
+      <div class="section-box">
+        <div class="section-label">2. Wczytaj poziom z kodu lub pliku .json:</div>
+        <textarea id="importCodeBox" class="code-area" placeholder="Wklej tutaj kod poziomu (NM2_...) albo pełny JSON..."></textarea>
+        <div class="btn-row">
+          <button id="btnLoadCode" class="action-btn btn-emerald" type="button">📥 Wczytaj kod</button>
+          <button id="btnUploadJsonTrigger" class="action-btn btn-slate" type="button">📂 Wgraj plik .json</button>
+        </div>
+        <input id="fileInputJson" type="file" accept=".json,application/json,text/plain" class="hidden" />
+      </div>
+
+      <div id="shareStatus" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- EKRAN UKOŃCZENIA POZIOMU -->
+  <div id="winBanner" class="hidden">
+    <div class="win-card">
+      <div style="font-size:48px; margin-bottom:6px;">🏆</div>
+      <h2 style="margin:0 0 6px 0; font-size:22px; font-weight:900; color:#ffffff;">POZIOM UKOŃCZONY!</h2>
+      <p id="winStatsText" style="margin:0 0 18px 0; font-size:13px; color:#cbd5e1;">Ukończono w 3 próbach!</p>
+      <div class="btn-row">
+        <button id="btnWinReplay" class="action-btn btn-slate" type="button">🔄 Jeszcze raz</button>
+        <button id="btnWinNext" class="action-btn btn-emerald" type="button">Następny ➔</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * NEON MAKER 2D — Silnik platformówki, edytora siatkowego i systemu triggerów
+     * ============================================================================
+     */
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const TILE = 40; // Rozmiar pojedynczej kratki siatki (px)
+
+    // ============================================================================
+    // 1. SYNTEZATOR DŹWIĘKU (Web Audio API — zero zewnętrznych plików)
+    // ============================================================================
+    class SynthAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (e) {}
+      }
+
+      tone(freqStart, freqEnd, duration, type = 'sine', vol = 0.16) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.004, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      }
+
+      playJump() { this.tone(240, 560, 0.13, 'square', 0.11); }
+      playOrb() { this.tone(420, 920, 0.16, 'triangle', 0.16); }
+      playPad() { this.tone(300, 880, 0.22, 'sine', 0.18); }
+      playTrigger() { this.tone(580, 1180, 0.14, 'triangle', 0.12); }
+      playDeath() { this.tone(220, 42, 0.34, 'sawtooth', 0.22); }
+      playWin() {
+        this.tone(523, 659, 0.14, 'triangle', 0.18);
+        setTimeout(() => this.tone(659, 784, 0.14, 'triangle', 0.18), 110);
+        setTimeout(() => this.tone(784, 1046, 0.28, 'triangle', 0.2), 220);
+      }
+    }
+
+    const audio = new SynthAudio();
+
+    // ============================================================================
+    // 2. MOTYWY KOLORYSTYCZNE (ZMIENIANE PRZEZ TRIGGER BG COLOR)
+    // ============================================================================
+    const BG_THEMES = [
+      { name: '🔵 Neon Cyjan', bgTop: '#0b132b', bgBot: '#060913', grid: 'rgba(56, 189, 248, 0.08)', accent: '#38bdf8' },
+      { name: '🟣 Neon Fiolet', bgTop: '#240b36', bgBot: '#0d0417', grid: 'rgba(217, 70, 239, 0.09)', accent: '#e879f9' },
+      { name: '🔴 Karmazyn', bgTop: '#2b0912', bgBot: '#0f0306', grid: 'rgba(244, 63, 94, 0.09)', accent: '#fb7185' },
+      { name: '🟢 Szmaragd', bgTop: '#06261d', bgBot: '#030f0b', grid: 'rgba(16, 185, 129, 0.09)', accent: '#34d399' },
+      { name: '🟠 Złoty Zachód', bgTop: '#291505', bgBot: '#0f0702', grid: 'rgba(245, 158, 11, 0.09)', accent: '#fbbf24' }
+    ];
+
+    const SPEED_PRESETS = [
+      { label: '0.75x Wolno', mult: 0.75 },
+      { label: '1.0x Normal', mult: 1.0 },
+      { label: '1.35x Szybko', mult: 1.35 },
+      { label: '1.7x Turbo', mult: 1.7 }
+    ];
+
+    // ============================================================================
+    // 3. WBUDOWANE POZIOMY STARTOWE (Z TRIGGERAMI I MECHANIKĄ GD)
+    // ============================================================================
+    function createBuiltInLevels() {
+      // Poziom 1: Wprowadzenie do skoków, orbów i pierwszego triggera ruchu
+      const lvl1 = {
+        name: '1. Neonowy Start',
+        spawn: { gx: 2, gy: 10 },
+        goal: { gx: 36, gy: 8 },
+        theme: 0,
+        objects: [
+          // Podłoga startowa
+          ...rangeBlocks(0, 12, 11, 'block'),
+          { gx: 6, gy: 10, type: 'spike', rot: 0 },
+          // Platforma środkowa + Orb
+          { gx: 14, gy: 9, type: 'orb' },
+          ...rangeBlocks(16, 23, 9, 'block'),
+          { gx: 19, gy: 8, type: 'spike', rot: 0 },
+          // Pad skoku + Trigger podnoszący most (Grupa 1)
+          { gx: 22, gy: 8, type: 'pad', rot: 0 },
+          { gx: 25, gy: 6, type: 'trig_move', group: 1, dx: 0, dy: -3 },
+          { gx: 25, gy: 7, type: 'trig_bg', colorIdx: 1 },
+          // Most grupy 1 (startuje niżej i wjeżdża w górę!)
+          { gx: 27, gy: 10, type: 'mblock', group: 1 },
+          { gx: 28, gy: 10, type: 'mblock', group: 1 },
+          { gx: 29, gy: 10, type: 'mblock', group: 1 },
+          { gx: 30, gy: 10, type: 'mblock', group: 1 },
+          // Końcówka do mety
+          ...rangeBlocks(33, 38, 9, 'block')
+        ]
+      };
+
+      // Poziom 2: Pułapki, Trigger Toggle (ukrywanie/pokazywanie) i zmiana prędkości
+      const lvl2 = {
+        name: '2. Pułapki & Triggery',
+        spawn: { gx: 2, gy: 10 },
+        goal: { gx: 42, gy: 6 },
+        theme: 1,
+        objects: [
+          ...rangeBlocks(0, 9, 11, 'block'),
+          { gx: 5, gy: 10, type: 'trig_speed', speedIdx: 2 },
+          { gx: 8, gy: 10, type: 'pad', rot: 0 },
+          // Podniebne orby
+          { gx: 11, gy: 7, type: 'orb' },
+          { gx: 14, gy: 6, type: 'orb' },
+          // Trigger ujawniający ukryty most (Grupa 2)
+          { gx: 16, gy: 6, type: 'trig_toggle', group: 2 },
+          { gx: 16, gy: 7, type: 'trig_bg', colorIdx: 2 },
+          { gx: 17, gy: 8, type: 'mblock', group: 2, hiddenInit: true },
+          { gx: 18, gy: 8, type: 'mblock', group: 2, hiddenInit: true },
+          { gx: 19, gy: 8, type: 'mblock', group: 2, hiddenInit: true },
+          { gx: 20, gy: 8, type: 'mblock', group: 2, hiddenInit: true },
+          // Ściana blokująca drogę (Grupa 3) odsuwana triggerem
+          ...rangeBlocks(22, 31, 9, 'block'),
+          { gx: 24, gy: 8, type: 'trig_move', group: 3, dx: 0, dy: -4 },
+          { gx: 28, gy: 8, type: 'mblock', group: 3 },
+          { gx: 28, gy: 7, type: 'mblock', group: 3 },
+          { gx: 28, gy: 6, type: 'mblock', group: 3 },
+          // Finałowy skok przez kolce
+          { gx: 33, gy: 8, type: 'orb' },
+          { gx: 36, gy: 7, type: 'orb' },
+          ...rangeBlocks(39, 44, 7, 'block')
+        ]
+      };
+
+      // Poziom 3: Odwracanie grawitacji (Sufit i podłoga!)
+      const lvl3 = {
+        name: '3. Grawitacja 2.2',
+        spawn: { gx: 2, gy: 10 },
+        goal: { gx: 40, gy: 10 },
+        theme: 3,
+        objects: [
+          ...rangeBlocks(0, 12, 11, 'block'),
+          // Sufit do biegania do góry nogami
+          ...rangeBlocks(8, 28, 3, 'block'),
+          { gx: 9, gy: 10, type: 'trig_grav' },
+          { gx: 9, gy: 9, type: 'trig_bg', colorIdx: 4 },
+          // Kolce na suficie
+          { gx: 15, gy: 4, type: 'spike', rot: 180 },
+          { gx: 21, gy: 4, type: 'spike', rot: 180 },
+          // Powrót grawitacji na ziemię
+          { gx: 25, gy: 4, type: 'trig_grav' },
+          { gx: 25, gy: 5, type: 'trig_bg', colorIdx: 0 },
+          ...rangeBlocks(24, 42, 11, 'block'),
+          { gx: 30, gy: 10, type: 'spike', rot: 0 },
+          { gx: 31, gy: 10, type: 'spike', rot: 0 },
+          { gx: 35, gy: 10, type: 'pad', rot: 0 }
+        ]
+      };
+
+      return [lvl1, lvl2, lvl3];
+    }
+
+    function rangeBlocks(x1, x2, gy, type) {
+      const arr = [];
+      for (let x = x1; x <= x2; x++) {
+        arr.push({ gx: x, gy, type });
+      }
+      return arr;
+    }
+
+    const builtInLevels = createBuiltInLevels();
+
+    // ============================================================================
+    // 4. STAN GRY, EDYTORA I OBIEKTÓW DYNAMICZNYCH
+    // ============================================================================
+    const state = {
+      appMode: 'play',       // 'play' | 'edit'
+      currentLevelIdx: '0',  // '0' | '1' | '2' | 'custom'
+      levelData: null,       // Aktualny szablon poziomu
+      runtimeObjects: [],    // Instancje obiektów w trakcie gry
+      attempts: 1,
+      bgThemeIdx: 0,
+      width: 0,
+      height: 0,
+      camera: { x: 0, y: 0, zoom: 1 },
+      editor: {
+        tool: 'block',
+        group: 1,
+        dx: 0,
+        dy: -3,
+        rot: 0,
+        speedIdx: 2,
+        colorIdx: 1,
+        isPointerDown: false,
+        lastGridKey: null,
+        panStartX: 0,
+        panStartY: 0,
+        camStartX: 0,
+        camStartY: 0
+      }
+    };
+
+    const player = {
+      x: 80,
+      y: 300,
+      w: 30,
+      h: 30,
+      vx: 0,
+      vy: 0,
+      onGround: false,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      gravityDir: 1,         // 1 = normalna w dół, -1 = odwrócona w górę
+      speedMult: 1.0,
+      dead: false,
+      won: false,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      trail: []
+    };
+
+    let particles = [];
+
+    // Wejścia gracza (klawiatura + ekran dotykowy)
+    const input = {
+      left: false,
+      right: false,
+      jumpHeld: false,
+      jumpJustPressed: false
+    };
+
+    // ============================================================================
+    // 5. ZARZĄDZANIE POZIOMEM, ZAPIS DO LOCALSTORAGE I RUNTIME TRIGGERÓW
+    // ============================================================================
+    function cloneLevel(lvl) {
+      return JSON.parse(JSON.stringify(lvl));
+    }
+
+    function loadLevelByKey(key) {
+      state.currentLevelIdx = key;
+      document.getElementById('levelSelect').value = key;
+
+      if (key === 'custom') {
+        const saved = localStorage.getItem('neon_maker_custom_v1');
+        if (saved) {
+          try {
+            state.levelData = JSON.parse(saved);
+          } catch (e) {
+            state.levelData = createEmptyCustomLevel();
+          }
+        } else {
+          state.levelData = createEmptyCustomLevel();
+        }
+      } else {
+        const idx = parseInt(key, 10) || 0;
+        state.levelData = cloneLevel(builtInLevels[idx]);
+      }
+
+      state.attempts = 1;
+      resetPlayState();
+    }
+
+    function createEmptyCustomLevel() {
+      return {
+        name: 'Mój Poziom',
+        spawn: { gx: 2, gy: 10 },
+        goal: { gx: 26, gy: 10 },
+        theme: 0,
+        objects: [
+          ...rangeBlocks(0, 14, 11, 'block'),
+          ...rangeBlocks(18, 28, 11, 'block')
+        ]
+      };
+    }
+
+    function autoSaveCustom() {
+      try {
+        localStorage.setItem('neon_maker_custom_v1', JSON.stringify(state.levelData));
+      } catch (e) {}
+    }
+
+    function ensureEditableCustom() {
+      // Jeśli gracz edytuje wbudowany poziom, automatycznie przełącza na "Mój Poziom"
+      if (state.currentLevelIdx !== 'custom') {
+        state.currentLevelIdx = 'custom';
+        state.levelData.name = 'Mój Poziom (Edytowany)';
+        document.getElementById('levelSelect').value = 'custom';
+      }
+      autoSaveCustom();
+    }
+
+    function resetPlayState() {
+      document.getElementById('winBanner').classList.add('hidden');
+      const lvl = state.levelData;
+
+      player.x = lvl.spawn.gx * TILE + (TILE - player.w) / 2;
+      player.y = lvl.spawn.gy * TILE + (TILE - player.h) / 2;
+      player.vx = 0;
+      player.vy = 0;
+      player.onGround = false;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
+      player.gravityDir = 1;
+      player.speedMult = 1.0;
+      player.dead = false;
+      player.won = false;
+      player.rotation = 0;
+      player.scaleX = 1;
+      player.scaleY = 1;
+      player.trail = [];
+      particles = [];
+
+      state.bgThemeIdx = lvl.theme || 0;
+
+      // Tworzymy świeże instancje obiektów do rozgrywki
+      state.runtimeObjects = lvl.objects.map(obj => ({
+        ...obj,
+        x: obj.gx * TILE,
+        y: obj.gy * TILE,
+        startX: obj.gx * TILE,
+        startY: obj.gy * TILE,
+        targetX: obj.gx * TILE,
+        targetY: obj.gy * TILE,
+        w: TILE,
+        h: TILE,
+        hidden: !!obj.hiddenInit,
+        triggered: false,
+        orbUsed: false
+      }));
+
+      // Wycentruj kamerę na graczu
+      state.camera.x = Math.max(0, player.x - state.width * 0.28);
+      state.camera.y = Math.max(-120, player.y - state.height * 0.55);
+    }
+
+    // ============================================================================
+    // 6. FIZYKA PLATFORMÓWKI, KOLIZJE I AKTYWACJA TRIGGERÓW
+    // ============================================================================
+    function updateGame(dt) {
+      if (state.appMode !== 'play') return;
+
+      // Aktualizacja cząsteczek
+      particles.forEach(p => {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 400 * dt;
+      });
+      particles = particles.filter(p => p.life > 0);
+
+      // Płynne przesuwanie ruchomych bloków (mblock) aktywowanych triggerami
+      for (let obj of state.runtimeObjects) {
+        if (obj.type === 'mblock') {
+          const prevX = obj.x;
+          const prevY = obj.y;
+          obj.x += (obj.targetX - obj.x) * Math.min(1, dt * 8);
+          obj.y += (obj.targetY - obj.y) * Math.min(1, dt * 8);
+          obj.deltaX = obj.x - prevX;
+          obj.deltaY = obj.y - prevY;
+        }
+      }
+
+      if (player.dead || player.won) return;
+
+      // Ruch poziomy
+      const baseSpeed = 290 * player.speedMult;
+      let moveDir = 0;
+      if (input.left) moveDir -= 1;
+      if (input.right) moveDir += 1;
+
+      player.vx = moveDir * baseSpeed;
+
+      // Timery Coyote Time oraz Jump Buffer (responsywne sterowanie na telefonie)
+      if (player.onGround) {
+        player.coyoteTimer = 0.11;
+      } else {
+        player.coyoteTimer -= dt;
+      }
+
+      if (input.jumpJustPressed) {
+        player.jumpBufferTimer = 0.12;
+        input.jumpJustPressed = false;
+      } else {
+        player.jumpBufferTimer -= dt;
+      }
+
+      // Grawitacja
+      const gravity = 1580 * player.gravityDir;
+      player.vy += gravity * dt;
+      if (player.gravityDir === 1 && player.vy > 860) player.vy = 860;
+      if (player.gravityDir === -1 && player.vy < -860) player.vy = -860;
+
+      // Skok z ziemi lub w oknie Coyote Time
+      if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+        player.vy = -560 * player.gravityDir;
+        player.onGround = false;
+        player.coyoteTimer = 0;
+        player.jumpBufferTimer = 0;
+        player.scaleX = 0.76;
+        player.scaleY = 1.28;
+        audio.playJump();
+        spawnBurst(player.x + player.w / 2, player.y + (player.gravityDir === 1 ? player.h : 0), '#38bdf8', 7);
+      }
+
+      // Zmienna wysokość skoku po puszczeniu przycisku
+      if (!input.jumpHeld && ((player.gravityDir === 1 && player.vy < -220) || (player.gravityDir === -1 && player.vy > 220))) {
+        player.vy *= 0.86;
+      }
+
+      // Krok poziomy + kolizje ze ścianami
+      player.x += player.vx * dt;
+      resolveSolidCollisions(true);
+
+      // Krok pionowy + kolizje z podłogą/sufitem
+      const wasOnGround = player.onGround;
+      player.onGround = false;
+      player.y += player.vy * dt;
+      resolveSolidCollisions(false);
+
+      if (!wasOnGround && player.onGround) {
+        player.scaleX = 1.26;
+        player.scaleY = 0.76;
+      }
+
+      // Powrót skali squash-and-stretch do normy
+      player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
+      player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
+
+      // Obrót kostki w powietrzu
+      if (!player.onGround) {
+        player.rotation += 6.2 * dt * (moveDir >= 0 ? 1 : -1) * player.gravityDir;
+      } else {
+        // Wyrównanie do najbliższego kąta 90 stopni na ziemi
+        const snap = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+        player.rotation += (snap - player.rotation) * Math.min(1, dt * 20);
+      }
+
+      // Ślad cząsteczek za graczem
+      player.trail.push({ x: player.x + player.w / 2, y: player.y + player.h / 2, alpha: 0.55 });
+      if (player.trail.length > 14) player.trail.shift();
+      player.trail.forEach(t => t.alpha *= 0.9);
+
+      // Interakcje z kolcami, padami, orbami, triggerami i metą
+      checkSpecialInteractions();
+
+      // Upadek w przepaść poza mapę
+      if (player.y > 1100 || player.y < -600) {
+        killPlayer();
+      }
+
+      // Płynne podążanie kamery za graczem
+      const targetCamX = player.x - state.width * 0.32;
+      const targetCamY = player.y - state.height * 0.52;
+      state.camera.x += (targetCamX - state.camera.x) * Math.min(1, dt * 9);
+      state.camera.y += (targetCamY - state.camera.y) * Math.min(1, dt * 6);
+
+      // Aktualizacja paska postępu u góry
+      const startX = state.levelData.spawn.gx * TILE;
+      const goalX = state.levelData.goal.gx * TILE;
+      const totalDist = Math.max(TILE, goalX - startX);
+      const pct = Math.max(0, Math.min(100, Math.round(((player.x - startX) / totalDist) * 100)));
+      document.getElementById('progressPill').textContent = `Postęp: ${pct}% • Próba #${state.attempts}`;
+    }
+
+    function resolveSolidCollisions(horizontal) {
+      for (let obj of state.runtimeObjects) {
+        if (obj.hidden) continue;
+        if (obj.type !== 'block' && obj.type !== 'mblock') continue;
+
+        if (aabbOverlap(player.x, player.y, player.w, player.h, obj.x, obj.y, obj.w, obj.h)) {
+          if (horizontal) {
+            if (player.vx > 0) player.x = obj.x - player.w;
+            else if (player.vx < 0) player.x = obj.x + obj.w;
+            player.vx = 0;
+          } else {
+            if (player.vy > 0) {
+              player.y = obj.y - player.h;
+              player.vy = 0;
+              if (player.gravityDir === 1) {
+                player.onGround = true;
+                if (obj.deltaX) player.x += obj.deltaX;
+              }
+            } else if (player.vy < 0) {
+              player.y = obj.y + obj.h;
+              player.vy = 0;
+              if (player.gravityDir === -1) {
+                player.onGround = true;
+                if (obj.deltaX) player.x += obj.deltaX;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function checkSpecialInteractions() {
+      const pCx = player.x + player.w / 2;
+      const pCy = player.y + player.h / 2;
+
+      // Sprawdzenie dotarcia do Mety
+      const goalX = state.levelData.goal.gx * TILE;
+      const goalY = state.levelData.goal.gy * TILE;
+      if (aabbOverlap(player.x, player.y, player.w, player.h, goalX + 4, goalY + 4, TILE - 8, TILE - 8)) {
+        winLevel();
+        return;
+      }
+
+      for (let obj of state.runtimeObjects) {
+        if (obj.hidden && obj.type !== 'mblock') continue;
+
+        // 1. Kolce (lekko wybaczający hitbox 18x18 w środku kratki dla uczciwego gameplayu)
+        if (obj.type === 'spike') {
+          if (aabbOverlap(player.x + 4, player.y + 4, player.w - 8, player.h - 8, obj.x + 11, obj.y + 11, 18, 18)) {
+            killPlayer();
+            return;
+          }
+        }
+
+        // 2. Pad Skoku (automatyczne mocne wybicie)
+        if (obj.type === 'pad') {
+          if (aabbOverlap(player.x, player.y, player.w, player.h, obj.x + 4, obj.y + 20, TILE - 8, 20)) {
+            player.vy = -790 * player.gravityDir;
+            player.onGround = false;
+            player.scaleX = 0.7;
+            player.scaleY = 1.35;
+            audio.playPad();
+            spawnBurst(obj.x + TILE / 2, obj.y + TILE - 4, '#facc15', 10);
+          }
+        }
+
+        // 3. Orb Skoku (skok w powietrzu po naciśnięciu skoku w zasięgu kuli)
+        if (obj.type === 'orb' && !obj.orbUsed) {
+          const dist = Math.hypot(pCx - (obj.x + TILE / 2), pCy - (obj.y + TILE / 2));
+          if (dist < 34 && (input.jumpHeld || player.jumpBufferTimer > 0)) {
+            obj.orbUsed = true;
+            player.vy = -610 * player.gravityDir;
+            player.onGround = false;
+            player.jumpBufferTimer = 0;
+            player.scaleX = 0.72;
+            player.scaleY = 1.32;
+            audio.playOrb();
+            spawnBurst(obj.x + TILE / 2, obj.y + TILE / 2, '#e879f9', 14);
+          }
+        }
+
+        // 4. Triggery (aktywowane po przekroczeniu kolumny / strefy triggera)
+        if (obj.type.startsWith('trig_') && !obj.triggered) {
+          const inZone = aabbOverlap(player.x, player.y, player.w, player.h, obj.x - 4, obj.y - TILE * 2, TILE + 8, TILE * 5);
+          if (inZone) {
+            obj.triggered = true;
+            activateTrigger(obj);
+          }
+        }
+      }
+    }
+
+    function activateTrigger(trig) {
+      audio.playTrigger();
+      spawnBurst(trig.x + TILE / 2, trig.y + TILE / 2, '#fbbf24', 12);
+
+      if (trig.type === 'trig_move') {
+        const targetG = trig.group || 1;
+        const dxPx = (trig.dx || 0) * TILE;
+        const dyPx = (trig.dy || 0) * TILE;
+        for (let o of state.runtimeObjects) {
+          if (o.type === 'mblock' && (o.group || 1) === targetG) {
+            o.targetX += dxPx;
+            o.targetY += dyPx;
+          }
+        }
+      } else if (trig.type === 'trig_toggle') {
+        const targetG = trig.group || 1;
+        for (let o of state.runtimeObjects) {
+          if (o.type === 'mblock' && (o.group || 1) === targetG) {
+            o.hidden = !o.hidden;
+            spawnBurst(o.x + TILE / 2, o.y + TILE / 2, '#38bdf8', 8);
+          }
+        }
+      } else if (trig.type === 'trig_grav') {
+        player.gravityDir *= -1;
+        player.vy = 120 * player.gravityDir;
+        player.onGround = false;
+      } else if (trig.type === 'trig_speed') {
+        const preset = SPEED_PRESETS[trig.speedIdx ?? 2] || SPEED_PRESETS[2];
+        player.speedMult = preset.mult;
+      } else if (trig.type === 'trig_bg') {
+        state.bgThemeIdx = (trig.colorIdx ?? 1) % BG_THEMES.length;
+      }
+    }
+
+    function killPlayer() {
+      if (player.dead) return;
+      player.dead = true;
+      audio.playDeath();
+      spawnBurst(player.x + player.w / 2, player.y + player.h / 2, '#f43f5e', 26);
+
+      setTimeout(() => {
+        if (state.appMode === 'play') {
+          state.attempts++;
+          resetPlayState();
+        }
+      }, 520);
+    }
+
+    function winLevel() {
+      if (player.won) return;
+      player.won = true;
+      audio.playWin();
+      spawnBurst(player.x + player.w / 2, player.y + player.h / 2, '#10b981', 35);
+
+      document.getElementById('winStatsText').textContent = `Poziom ukończony w ${state.attempts} próbach!`;
+      document.getElementById('winBanner').classList.remove('hidden');
+    }
+
+    function aabbOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    function spawnBurst(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 60 + Math.random() * 260;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 60,
+          color,
+          size: 3 + Math.random() * 4,
+          life: 0.35 + Math.random() * 0.3
+        });
+      }
+    }
+
+    // ============================================================================
+    // 7. EDYTOR POZIOMÓW (SIATKA, STAWIANIE OBIEKTÓW, INSPEKTOR TRIGGERÓW)
+    // ============================================================================
+    function screenToGrid(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      const worldX = sx + state.camera.x;
+      const worldY = sy + state.camera.y;
+      return {
+        gx: Math.floor(worldX / TILE),
+        gy: Math.floor(worldY / TILE)
+      };
+    }
+
+    function applyEditorAtGrid(gx, gy) {
+      if (gx < 0 || gy < -10 || gx > 250 || gy > 30) return;
+
+      const tool = state.editor.tool;
+      ensureEditableCustom();
+      const lvl = state.levelData;
+
+      if (tool === 'erase') {
+        lvl.objects = lvl.objects.filter(o => !(o.gx === gx && o.gy === gy));
+        resetPlayState();
+        return;
+      }
+
+      if (tool === 'spawn') {
+        lvl.spawn = { gx, gy };
+        lvl.objects = lvl.objects.filter(o => !(o.gx === gx && o.gy === gy));
+        resetPlayState();
+        return;
+      }
+
+      if (tool === 'goal') {
+        lvl.goal = { gx, gy };
+        lvl.objects = lvl.objects.filter(o => !(o.gx === gx && o.gy === gy));
+        resetPlayState();
+        return;
+      }
+
+      // Usuń poprzedni obiekt na tej kratce przed postawieniem nowego
+      lvl.objects = lvl.objects.filter(o => !(o.gx === gx && o.gy === gy));
+
+      const newObj = { gx, gy, type: tool };
+
+      if (tool === 'spike' || tool === 'pad') {
+        newObj.rot = state.editor.rot;
+      } else if (tool === 'mblock') {
+        newObj.group = state.editor.group;
+      } else if (tool === 'trig_move') {
+        newObj.group = state.editor.group;
+        newObj.dx = state.editor.dx;
+        newObj.dy = state.editor.dy;
+      } else if (tool === 'trig_toggle') {
+        newObj.group = state.editor.group;
+      } else if (tool === 'trig_speed') {
+        newObj.speedIdx = state.editor.speedIdx;
+      } else if (tool === 'trig_bg') {
+        newObj.colorIdx = state.editor.colorIdx;
+      }
+
+      lvl.objects.push(newObj);
+      autoSaveCustom();
+      resetPlayState();
+    }
+
+    function updateInspectorUI() {
+      const tool = state.editor.tool;
+      const titles = {
+        pan: '✋ PRZESUWANIE WIDOKU (Przeciągnij mapę)',
+        erase: '🧹 GUMKA (Dotknij obiektu, aby usunąć)',
+        block: '🧱 BLOK STAŁY',
+        spike: '🔺 KOLEC (Śmiertelna przeszkoda)',
+        pad: '🟡 PAD SKOKU (Auto-wybicie)',
+        orb: '🟣 ORB SKOKU (Kliknij skok w locie)',
+        mblock: '🟦 RUCHOMY BLOK (Podpięty pod Grupę)',
+        trig_move: '⚡ TRIGGER: RUCH GRUPY',
+        trig_toggle: '👁️ TRIGGER: POKAŻ / UKRYJ GRUPĘ',
+        trig_grav: '🙃 TRIGGER: ODWRÓĆ GRAWITACJĘ',
+        trig_speed: '⏩ TRIGGER: ZMIANA PRĘDKOŚCI',
+        trig_bg: '🎨 TRIGGER: KOLOR TŁA',
+        spawn: '🚩 PUNKT STARTU GRACZA',
+        goal: '🚪 PORTAL METY'
+      };
+
+      document.getElementById('inspTitle').textContent = titles[tool] || tool;
+
+      const showGroup = ['mblock', 'trig_move', 'trig_toggle'].includes(tool);
+      const showMove = tool === 'trig_move';
+      const showRot = ['spike', 'pad'].includes(tool);
+      const showSpeed = tool === 'trig_speed';
+      const showColor = tool === 'trig_bg';
+
+      document.getElementById('ctrlGroup').classList.toggle('hidden', !showGroup);
+      document.getElementById('ctrlMove').classList.toggle('hidden', !showMove);
+      document.getElementById('ctrlRot').classList.toggle('hidden', !showRot);
+      document.getElementById('ctrlSpeed').classList.toggle('hidden', !showSpeed);
+      document.getElementById('ctrlColor').classList.toggle('hidden', !showColor);
+
+      document.getElementById('valGroup').textContent = `G${state.editor.group}`;
+      document.getElementById('valDx').textContent = `${state.editor.dx > 0 ? '+' : ''}${state.editor.dx}`;
+      document.getElementById('valDy').textContent = `${state.editor.dy > 0 ? '+' : ''}${state.editor.dy}`;
+      document.getElementById('btnRotate').textContent = `↻ ${state.editor.rot}°`;
+      document.getElementById('btnSpeedCycle').textContent = SPEED_PRESETS[state.editor.speedIdx].label;
+      document.getElementById('btnColorCycle').textContent = BG_THEMES[state.editor.colorIdx].name;
+    }
+
+    // ============================================================================
+    // 8. EKSPORT I IMPORT POZIOMÓW MIĘDZY URZĄDZENIAMI (KOD BASE64 + PLIK .JSON)
+    // ============================================================================
+    function encodeLevelToShareCode(lvlObj) {
+      const jsonStr = JSON.stringify(lvlObj);
+      // Bezpieczne kodowanie UTF-8 -> Base64
+      const utf8Bytes = encodeURIComponent(jsonStr).replace(/%([0-9A-F]{2})/g, (_, p1) =>
+        String.fromCharCode('0x' + p1)
+      );
+      return 'NM2_' + btoa(utf8Bytes);
+    }
+
+    function decodeShareCodeToLevel(rawText) {
+      const cleaned = rawText.trim();
+      if (!cleaned) throw new Error('Wklej kod poziomu!');
+
+      let jsonStr = cleaned;
+      if (cleaned.startsWith('NM2_')) {
+        const b64 = cleaned.slice(4);
+        const binary = atob(b64);
+        const percentEncoded = Array.from(binary).map(ch =>
+          '%' + ('00' + ch.charCodeAt(0).toString(16)).slice(-2)
+        ).join('');
+        jsonStr = decodeURIComponent(percentEncoded);
+      }
+
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.objects) || !parsed.spawn || !parsed.goal) {
+        throw new Error('Nieprawidłowy format poziomu!');
+      }
+      return parsed;
+    }
+
+    function openShareModal() {
+      const code = encodeLevelToShareCode(state.levelData);
+      document.getElementById('exportCodeBox').value = code;
+      document.getElementById('importCodeBox').value = '';
+      document.getElementById('shareStatus').textContent = '';
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    // ============================================================================
+    // 9. RENDEROWANIE SCENY, SIATKI EDYTORA I OBIEKTÓW
+    // ============================================================================
+    function render() {
+      const theme = BG_THEMES[state.bgThemeIdx] || BG_THEMES[0];
+
+      // Tło gradientowe zależne od aktywnego motywu
+      const grad = ctx.createLinearGradient(0, 0, 0, state.height);
+      grad.addColorStop(0, theme.bgTop);
+      grad.addColorStop(1, theme.bgBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      ctx.save();
+      ctx.translate(-Math.floor(state.camera.x), -Math.floor(state.camera.y));
+
+      // Siatka (w edytorze mocniejsza, w grze subtelna)
+      const startCol = Math.floor(state.camera.x / TILE) - 1;
+      const endCol = startCol + Math.ceil(state.width / TILE) + 3;
+      const startRow = Math.floor(state.camera.y / TILE) - 1;
+      const endRow = startRow + Math.ceil(state.height / TILE) + 3;
+
+      ctx.strokeStyle = state.appMode === 'edit' ? 'rgba(148, 163, 184, 0.22)' : theme.grid;
+      ctx.lineWidth = 1;
+
+      for (let c = startCol; c <= endCol; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * TILE, startRow * TILE);
+        ctx.lineTo(c * TILE, endRow * TILE);
+        ctx.stroke();
+      }
+      for (let r = startRow; r <= endRow; r++) {
+        ctx.beginPath();
+        ctx.moveTo(startCol * TILE, r * TILE);
+        ctx.lineTo(endCol * TILE, r * TILE);
+        ctx.stroke();
+      }
+
+      // Linia granicy przepaści (w edytorze)
+      if (state.appMode === 'edit') {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, 14 * TILE);
+        ctx.lineTo(250 * TILE, 14 * TILE);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Rysowanie punktu START (Spawn)
+      const spX = state.levelData.spawn.gx * TILE;
+      const spY = state.levelData.spawn.gy * TILE;
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(spX + 4, spY + 4, TILE - 8, TILE - 8);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+      ctx.fillRect(spX + 4, spY + 4, TILE - 8, TILE - 8);
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = '900 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('START', spX + TILE / 2, spY + TILE / 2 + 3);
+      ctx.restore();
+
+      // Rysowanie portalu METY (Goal)
+      const glX = state.levelData.goal.gx * TILE;
+      const glY = state.levelData.goal.gy * TILE;
+      ctx.save();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(glX + 3, glY - 8, TILE - 6, TILE + 8, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = '900 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('META', glX + TILE / 2, glY + TILE / 2);
+      ctx.restore();
+
+      // Rysowanie wszystkich obiektów poziomu
+      const listToDraw = state.appMode === 'edit'
+        ? state.levelData.objects.map(o => ({ ...o, x: o.gx * TILE, y: o.gy * TILE }))
+        : state.runtimeObjects;
+
+      for (let obj of listToDraw) {
+        if (state.appMode === 'play' && obj.hidden) continue;
+        drawTileObject(obj, theme);
+      }
+
+      // Ślad i postać gracza
+      if (!player.dead) {
+        for (let i = 0; i < player.trail.length; i++) {
+          const t = player.trail[i];
+          ctx.fillStyle = `rgba(56, 189, 248, ${t.alpha * 0.45})`;
+          const sz = (i / player.trail.length) * (player.w * 0.75);
+          ctx.fillRect(t.x - sz / 2, t.y - sz / 2, sz, sz);
+        }
+
+        ctx.save();
+        ctx.translate(player.x + player.w / 2, player.y + player.h / 2);
+        ctx.rotate(player.rotation);
+        ctx.scale(player.scaleX, player.scaleY);
+
+        // Kostka bohatera w stylu Neon GD
+        ctx.fillStyle = '#06b6d4';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-player.w / 2, -player.h / 2, player.w, player.h, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Oczy postaci (patrzą w stronę grawitacji)
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-7, -5, 5, 5);
+        ctx.fillRect(3, -5, 5, 5);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-6, 4, 13, 3);
+        ctx.restore();
+      }
+
+      // Cząsteczki
+      for (let p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life * 1.6);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawTileObject(obj, theme) {
+      const x = obj.x;
+      const y = obj.y;
+
+      ctx.save();
+
+      if (obj.type === 'block') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x + 6, y + 6, TILE - 12, TILE - 12);
+      } else if (obj.type === 'mblock') {
+        ctx.globalAlpha = (state.appMode === 'edit' && obj.hiddenInit) ? 0.45 : 1.0;
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
+        if (state.appMode === 'edit') {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`G${obj.group || 1}`, x + TILE / 2, y + TILE / 2 + 4);
+        }
+      } else if (obj.type === 'spike') {
+        ctx.translate(x + TILE / 2, y + TILE / 2);
+        ctx.rotate(((obj.rot || 0) * Math.PI) / 180);
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -TILE / 2 + 3);
+        ctx.lineTo(TILE / 2 - 3, TILE / 2 - 2);
+        ctx.lineTo(-TILE / 2 + 3, TILE / 2 - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (obj.type === 'pad') {
+        ctx.translate(x + TILE / 2, y + TILE / 2);
+        ctx.rotate(((obj.rot || 0) * Math.PI) / 180);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, TILE / 2 - 2, 14, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#fef9c3';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (obj.type === 'orb') {
+        ctx.globalAlpha = obj.orbUsed ? 0.35 : 1.0;
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(x + TILE / 2, y + TILE / 2, 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d946ef';
+        ctx.beginPath();
+        ctx.arc(x + TILE / 2, y + TILE / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (obj.type.startsWith('trig_')) {
+        // W trybie edytora triggery są wyraźne; w trakcie gry subtelne
+        ctx.globalAlpha = state.appMode === 'edit' ? 0.92 : (obj.triggered ? 0.15 : 0.38);
+        const colors = {
+          trig_move: '#f59e0b',
+          trig_toggle: '#38bdf8',
+          trig_grav: '#a855f7',
+          trig_speed: '#10b981',
+          trig_bg: '#ec4899'
+        };
+        const badges = {
+          trig_move: `M:G${obj.group || 1}`,
+          trig_toggle: `T:G${obj.group || 1}`,
+          trig_grav: 'GRAV',
+          trig_speed: 'SPD',
+          trig_bg: 'BG'
+        };
+
+        ctx.fillStyle = colors[obj.type] || '#f59e0b';
+        ctx.beginPath();
+        ctx.roundRect(x + 4, y + 4, TILE - 8, TILE - 8, 9);
+        ctx.fill();
+
+        ctx.fillStyle = '#090d16';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(badges[obj.type], x + TILE / 2, y + TILE / 2 + 3.5);
+      }
+
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 10. OBSŁUGA ZDARZEŃ DOTYKU, KLAWIATURY, UI I EKSPORTU
+    // ============================================================================
+    function setAppMode(mode) {
+      state.appMode = mode;
+      const isPlay = mode === 'play';
+
+      document.getElementById('btnModePlay').className = isPlay ? 'nav-btn active' : 'nav-btn';
+      document.getElementById('btnModeEdit').className = !isPlay ? 'nav-btn editor-active' : 'nav-btn';
+
+      document.getElementById('playControls').classList.toggle('hidden', !isPlay);
+      document.getElementById('progressPill').classList.toggle('hidden', !isPlay);
+      document.getElementById('editorPanel').classList.toggle('hidden', isPlay);
+
+      resetPlayState();
+      if (!isPlay) updateInspectorUI();
+    }
+
+    document.getElementById('btnModePlay').addEventListener('click', () => setAppMode('play'));
+    document.getElementById('btnModeEdit').addEventListener('click', () => setAppMode('edit'));
+
+    document.getElementById('levelSelect').addEventListener('change', (e) => {
+      loadLevelByKey(e.target.value);
+    });
+
+    document.getElementById('btnRestart').addEventListener('click', () => {
+      state.attempts++;
+      resetPlayState();
+    });
+
+    document.getElementById('btnSound').addEventListener('click', () => {
+      audio.muted = !audio.muted;
+      document.getElementById('btnSound').textContent = audio.muted ? '🔇' : '🔊';
+    });
+
+    // Przyciski wygranej
+    document.getElementById('btnWinReplay').addEventListener('click', () => {
+      state.attempts = 1;
+      resetPlayState();
+    });
+
+    document.getElementById('btnWinNext').addEventListener('click', () => {
+      const nextMap = { '0': '1', '1': '2', '2': 'custom', 'custom': '0' };
+      loadLevelByKey(nextMap[state.currentLevelIdx] || '0');
+    });
+
+    // Sterowanie dotykowe do gry (wspiera jednoczesny bieg i skok na iOS)
+    function bindTouchButton(el, propName, isJump = false) {
+      const onDown = (e) => {
+        e.preventDefault();
+        audio.unlock();
+        input[propName] = true;
+        if (isJump) input.jumpJustPressed = true;
+        el.classList.add('pressed');
+      };
+      const onUp = (e) => {
+        e.preventDefault();
+        input[propName] = false;
+        el.classList.remove('pressed');
+      };
+
+      el.addEventListener('pointerdown', onDown);
+      el.addEventListener('pointerup', onUp);
+      el.addEventListener('pointercancel', onUp);
+      el.addEventListener('pointerleave', onUp);
+    }
+
+    bindTouchButton(document.getElementById('touchLeft'), 'left', false);
+    bindTouchButton(document.getElementById('touchRight'), 'right', false);
+    bindTouchButton(document.getElementById('touchJump'), 'jumpHeld', true);
+
+    // Klawiatura (PC / Ubuntu)
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+        if (!input.jumpHeld) input.jumpJustPressed = true;
+        input.jumpHeld = true;
+      }
+      if (e.code === 'KeyR') {
+        state.attempts++;
+        resetPlayState();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') input.jumpHeld = false;
+    });
+
+    // Obsługa płótna w trybie Edytora (Pan lub rysowanie po siatce)
+    canvas.addEventListener('pointerdown', (e) => {
+      audio.unlock();
+      if (state.appMode !== 'edit') return;
+
+      state.editor.isPointerDown = true;
+      state.editor.lastGridKey = null;
+
+      if (state.editor.tool === 'pan') {
+        state.editor.panStartX = e.clientX;
+        state.editor.panStartY = e.clientY;
+        state.editor.camStartX = state.camera.x;
+        state.editor.camStartY = state.camera.y;
+      } else {
+        const { gx, gy } = screenToGrid(e.clientX, e.clientY);
+        state.editor.lastGridKey = `${gx},${gy}`;
+        applyEditorAtGrid(gx, gy);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (state.appMode !== 'edit' || !state.editor.isPointerDown) return;
+
+      if (state.editor.tool === 'pan') {
+        const dx = e.clientX - state.editor.panStartX;
+        const dy = e.clientY - state.editor.panStartY;
+        state.camera.x = Math.max(-80, state.editor.camStartX - dx);
+        state.camera.y = Math.max(-360, Math.min(260, state.editor.camStartY - dy));
+      } else {
+        const { gx, gy } = screenToGrid(e.clientX, e.clientY);
+        const key = `${gx},${gy}`;
+        if (key !== state.editor.lastGridKey) {
+          state.editor.lastGridKey = key;
+          applyEditorAtGrid(gx, gy);
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      state.editor.isPointerDown = false;
+      state.editor.lastGridKey = null;
+    });
+
+    // Wybór narzędzi palety edytora
+    document.querySelectorAll('#paletteRow .tool-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const chosen = btn.dataset.tool;
+        state.editor.tool = chosen;
+
+        document.querySelectorAll('#paletteRow .tool-item').forEach(b => {
+          b.classList.remove('active', 'erase-active', 'pan-active');
+        });
+
+        if (chosen === 'erase') btn.classList.add('erase-active');
+        else if (chosen === 'pan') btn.classList.add('pan-active');
+        else btn.classList.add('active');
+
+        updateInspectorUI();
+      });
+    });
+
+    // Przyciski inspektora triggerów
+    document.getElementById('btnGroupMinus').addEventListener('click', () => {
+      state.editor.group = state.editor.group > 1 ? state.editor.group - 1 : 9;
+      updateInspectorUI();
+    });
+    document.getElementById('btnGroupPlus').addEventListener('click', () => {
+      state.editor.group = state.editor.group < 9 ? state.editor.group + 1 : 1;
+      updateInspectorUI();
+    });
+    document.getElementById('btnDxMinus').addEventListener('click', () => {
+      state.editor.dx = Math.max(-15, state.editor.dx - 1);
+      updateInspectorUI();
+    });
+    document.getElementById('btnDxPlus').addEventListener('click', () => {
+      state.editor.dx = Math.min(15, state.editor.dx + 1);
+      updateInspectorUI();
+    });
+    document.getElementById('btnDyMinus').addEventListener('click', () => {
+      state.editor.dy = Math.max(-15, state.editor.dy - 1);
+      updateInspectorUI();
+    });
+    document.getElementById('btnDyPlus').addEventListener('click', () => {
+      state.editor.dy = Math.min(15, state.editor.dy + 1);
+      updateInspectorUI();
+    });
+    document.getElementById('btnRotate').addEventListener('click', () => {
+      state.editor.rot = (state.editor.rot + 90) % 360;
+      updateInspectorUI();
+    });
+    document.getElementById('btnSpeedCycle').addEventListener('click', () => {
+      state.editor.speedIdx = (state.editor.speedIdx + 1) % SPEED_PRESETS.length;
+      updateInspectorUI();
+    });
+    document.getElementById('btnColorCycle').addEventListener('click', () => {
+      state.editor.colorIdx = (state.editor.colorIdx + 1) % BG_THEMES.length;
+      updateInspectorUI();
+    });
+    document.getElementById('btnClearLevel').addEventListener('click', () => {
+      state.currentLevelIdx = 'custom';
+      document.getElementById('levelSelect').value = 'custom';
+      state.levelData = createEmptyCustomLevel();
+      autoSaveCustom();
+      resetPlayState();
+    });
+
+    // Obsługa modala Eksport / Import
+    document.getElementById('btnShare').addEventListener('click', openShareModal);
+    document.getElementById('btnCloseShare').addEventListener('click', () => {
+      document.getElementById('shareModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnCopyCode').addEventListener('click', async () => {
+      const box = document.getElementById('exportCodeBox');
+      const status = document.getElementById('shareStatus');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(box.value);
+        } else {
+          box.select();
+          document.execCommand('copy');
+        }
+        status.style.color = '#34d399';
+        status.textContent = '✅ Skopiowano kod poziomu do schowka!';
+      } catch (err) {
+        box.select();
+        document.execCommand('copy');
+        status.style.color = '#34d399';
+        status.textContent = '✅ Zaznaczono kod — użyj Kopiuj!';
+      }
+    });
+
+    document.getElementById('btnDownloadJson').addEventListener('click', () => {
+      const jsonStr = JSON.stringify(state.levelData, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `neon_maker_level_${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      const status = document.getElementById('shareStatus');
+      status.style.color = '#34d399';
+      status.textContent = '💾 Pobrano plik .json z poziomem!';
+    });
+
+    document.getElementById('btnLoadCode').addEventListener('click', () => {
+      const raw = document.getElementById('importCodeBox').value;
+      const status = document.getElementById('shareStatus');
+      try {
+        const imported = decodeShareCodeToLevel(raw);
+        state.currentLevelIdx = 'custom';
+        document.getElementById('levelSelect').value = 'custom';
+        state.levelData = imported;
+        autoSaveCustom();
+        resetPlayState();
+        status.style.color = '#34d399';
+        status.textContent = '✅ Poziom wczytany pomyślnie!';
+        setTimeout(() => document.getElementById('shareModal').classList.add('hidden'), 650);
+      } catch (err) {
+        status.style.color = '#fb7185';
+        status.textContent = `❌ Błąd: ${err.message}`;
+      }
+    });
+
+    document.getElementById('btnUploadJsonTrigger').addEventListener('click', () => {
+      document.getElementById('fileInputJson').click();
+    });
+
+    document.getElementById('fileInputJson').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const status = document.getElementById('shareStatus');
+        try {
+          const imported = decodeShareCodeToLevel(ev.target.result);
+          state.currentLevelIdx = 'custom';
+          document.getElementById('levelSelect').value = 'custom';
+          state.levelData = imported;
+          autoSaveCustom();
+          resetPlayState();
+          status.style.color = '#34d399';
+          status.textContent = '✅ Wczytano poziom z pliku .json!';
+          setTimeout(() => document.getElementById('shareModal').classList.add('hidden'), 650);
+        } catch (err) {
+          status.style.color = '#fb7185';
+          status.textContent = `❌ Błąd pliku: ${err.message}`;
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Skalowanie płótna i główna pętla 60fps
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      canvas.width = state.width * dpr;
+      canvas.height = state.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    let lastTimestamp = 0;
+    function mainLoop(ts) {
+      const dt = Math.min(0.033, (ts - lastTimestamp) / 1000 || 0.016);
+      lastTimestamp = ts;
+
+      updateGame(dt);
+      render();
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      loadLevelByKey('0');
+      updateInspectorUI();
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>
